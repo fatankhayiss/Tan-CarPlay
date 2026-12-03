@@ -438,7 +438,7 @@ class MainActivity : FlutterActivity() {
                 }
                 return
             }
-            val errMsg = "Tidak ada suara yang tertangkap. Ketuk bola Agnes untuk coba lagi."
+            val errMsg = "Tidak ada suara yang tertangkap. Ketuk bola Tan! AI untuk coba lagi."
             if (pending != null) {
                 pending.success(mapOf("ok" to false, "error" to errMsg))
             } else {
@@ -557,7 +557,7 @@ class MainActivity : FlutterActivity() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Bicara dengan Agnes...")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Bicara dengan Tan! AI...")
             }
             Log.d("TanCarPlayVoice", "Launching Google Voice dialog locale=$locale")
             @Suppress("DEPRECATION")
@@ -655,12 +655,12 @@ class MainActivity : FlutterActivity() {
                         }
                         abandonVoiceAudioFocus()
                         val msg = when (error) {
-                            SpeechRecognizer.ERROR_NO_MATCH -> "Suara belum terdengar jelas. Ketuk bola Agnes untuk bicara lagi."
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Waktu dengar habis. Ketuk bola Agnes untuk bicara."
+                            SpeechRecognizer.ERROR_NO_MATCH -> "Suara belum terdengar jelas. Ketuk bola Tan! AI untuk bicara lagi."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Waktu dengar habis. Ketuk bola Tan! AI untuk bicara."
                             SpeechRecognizer.ERROR_NETWORK,
                             SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Koneksi internet dibutuhkan untuk pengenalan suara."
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Izin mikrofon diperlukan."
-                            else -> "Gagal mengenali suara (kode $error). Ketuk bola Agnes untuk coba lagi."
+                            else -> "Gagal mengenali suara (kode $error). Ketuk bola Tan! AI untuk coba lagi."
                         }
                         voiceChannel?.invokeMethod("onSpeechError", msg)
                     }

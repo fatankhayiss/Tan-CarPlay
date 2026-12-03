@@ -60,9 +60,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('YouTube Embedded Player'), findsOneWidget);
 
-    // Open Agnes Voice Overlay at narrow 360dp portrait width — zero header overflow!
+    // Open Tan! AI Voice Overlay at narrow 360dp portrait width — zero header overflow!
     await tester.tap(find.byIcon(CupertinoIcons.mic_fill));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Agnes Voice'), findsOneWidget);
+    expect(find.text('Tan! AI'), findsOneWidget);
   });
 }

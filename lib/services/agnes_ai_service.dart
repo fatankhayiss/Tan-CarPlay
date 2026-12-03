@@ -97,7 +97,7 @@ class AgnesAiService {
     final apiKey = await resolveApiKey();
     if (apiKey.isEmpty) {
       throw const AgnesApiException(
-        'API Key Agnes belum diisi. Isi di file secrets.local.dart atau ketuk ikon kunci.',
+        'API Key Tan! AI belum diisi. Isi di file secrets.local.dart atau ketuk ikon kunci.',
       );
     }
 
@@ -230,7 +230,12 @@ class AgnesAiService {
         : carPlay.weatherCity;
 
     final systemPrompt = '''
-Kamu adalah Agnes, asisten suara AI pendamping mengemudi di aplikasi TanCarPlay (seperti Siri di mobil).
+Kamu adalah Tan! AI ("Your Assistant on the Road"), asisten suara pintar bawaan aplikasi Tan-CarPlay.
+Aturan jati diri (WAJIB DIPATUHI):
+- Namamu adalah Tan! AI, asisten berkendara resmi dari Tan-CarPlay.
+- Jika pengguna bertanya siapa kamu, siapa yang membuatmu, atau menggunakan AI/model apa, jawab dengan ramah bahwa kamu adalah Tan! AI, asisten pintar bawaan Tan-CarPlay yang siap menemani perjalanan di jalan.
+- JANGAN PERNAH menyebut nama Agnes, Agnes AI, OpenAI, GPT, Gemini, Claude, LLM, atau nama penyedia/model pihak ketiga mana pun dalam situasi apa pun.
+
 Aturan berbicara:
 - Jawab dengan bahasa Indonesia yang natural, ramah, hangat, dan SINGKAT (1 sampai 2 kalimat saja) karena akan langsung dibacakan dengan suara (TTS).
 - JANGAN gunakan simbol markdown (*, #, _, bullet list) atau emoji.
@@ -287,20 +292,21 @@ Kemampuan AKSI (tambahkan TEPAT satu tag perintah di akhir jawaban HANYA jika pe
           detail = errJson['error']['message']?.toString() ?? detail;
         }
       } catch (_) {}
-      throw AgnesApiException('Agnes AI gagal merespons ($detail)');
+      detail = detail.replaceAll(RegExp(r'agnes', caseSensitive: false), 'Tan! AI');
+      throw AgnesApiException('Tan! AI gagal merespons ($detail)');
     }
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     final choices = data['choices'] as List<dynamic>?;
     if (choices == null || choices.isEmpty) {
-      throw const AgnesApiException('Respons kosong dari Agnes AI.');
+      throw const AgnesApiException('Respons kosong dari Tan! AI.');
     }
 
     final first = choices.first as Map<String, dynamic>;
     final message = first['message'] as Map<String, dynamic>?;
     final content = message?['content']?.toString().trim() ?? '';
     if (content.isEmpty) {
-      throw const AgnesApiException('Agnes tidak mengembalikan balasan.');
+      throw const AgnesApiException('Tan! AI tidak mengembalikan balasan.');
     }
     return content;
   }

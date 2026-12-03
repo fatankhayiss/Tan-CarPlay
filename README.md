@@ -4,7 +4,7 @@
   <p>
     Aplikasi head-unit &amp; dashboard berkendara bergaya <strong>Apple CarPlay Liquid Glass</strong> untuk Android:<br />
     peta 3D vektor gratis tanpa API key, kontrol musik Android MediaSession bebas iklan dengan lirik karaoke,<br />
-    notifikasi &amp; balas langsung WhatsApp, YouTube terintegrasi, serta asisten suara <strong>Agnes AI</strong>.
+    notifikasi &amp; balas langsung WhatsApp, YouTube terintegrasi, serta <strong>Tan! AI</strong> — <em>Your Assistant on the Road</em>.
   </p>
 
   <p>
@@ -35,7 +35,7 @@
 
 ## Tentang Aplikasi
 
-**Tan-CarPlay** mengubah smartphone atau head-unit Android menjadi tampilan kokpit **Apple CarPlay** modern dengan desain **Liquid Glass & Glass Motion**. Seluruh antarmuka dibangun menggunakan **Flutter + Impeller (OpenGLES)** serta jembatan **Kotlin Android Native** untuk kontrol media, notifikasi WhatsApp langsung, navigasi peta 3D vektor gratis, dan asisten suara AI *hands-free* (**Agnes AI**).
+**Tan-CarPlay** mengubah smartphone atau head-unit Android menjadi tampilan kokpit **Apple CarPlay** modern dengan desain **Liquid Glass & Glass Motion**. Seluruh antarmuka dibangun menggunakan **Flutter + Impeller (OpenGLES)** serta jembatan **Kotlin Android Native** untuk kontrol media, notifikasi WhatsApp langsung, navigasi peta 3D vektor gratis, dan asisten suara pintar *hands-free* **Tan! AI** (*Your Assistant on the Road*).
 
 Aplikasi ini dirancang dan diuji langsung pada perangkat kelas menengah 2019 (**Samsung Galaxy A30 — Exynos 7904, Mali-G71 MP2, Android 11**) baik dalam mode **Landscape** maupun **Portrait**, lengkap dengan dukungan layar penuh *edge-to-edge* di belakang kamera poni (*display cutout*).
 
@@ -63,10 +63,10 @@ Aplikasi ini dirancang dan diuji langsung pada perangkat kelas menengah 2019 (**
 - Mengambil lirik tersinkronisasi (`.lrc`) otomatis dari **LRCLIB** lengkap dengan efek sapuan karaoke per karakter ala **Apple Music Sing**.
 - Tampilan 3 baris *frameless* di Dashboard dan layar penuh *auto-center* di tab Musik, dilengkapi pemilih multi-versi lirik serta *Quick Sync Offset* (`-0.5s` / `+0.5s`) yang tersimpan per lagu.
 
-### 5. Agnes AI Voice Co-Pilot (Hands-Free)
+### 5. Tan! AI — Your Assistant on the Road (Hands-Free)
 - Tombol mengapung magnetik (*4-edge snap*) yang bisa digeser ke tepi kanan, kiri, atas, atau bawah layar.
-- Mendukung input suara **Google Voice** (dengan fallback otomatis ke `GoogleRecognitionService`) dan keluaran suara **Google Text-to-Speech Bahasa Indonesia** natural dengan *AudioFocus ducking* (musik mengecil otomatis saat Agnes berbicara).
-- Mendukung model **`agnes-3.0-flash`** & **`agnes-2.5-flash`** (`apihub.agnes-ai.com/v1`) dan mampu mengeksekusi aksi CarPlay secara langsung via suara:
+- Mendukung input suara **Google Voice** (dengan fallback otomatis ke `GoogleRecognitionService`) dan keluaran suara **Google Text-to-Speech Bahasa Indonesia** natural dengan *AudioFocus ducking* (musik mengecil otomatis saat **Tan! AI** berbicara).
+- Mampu mengeksekusi aksi CarPlay secara langsung via suara:
   - Ganti lagu, lagu sebelumnya, jeda, atau lanjutkan musik.
   - Navigasi langsung ke tujuan tertentu & ubah tema peta gelap/terang.
   - Pindah antar tab (Dashboard, Peta, Musik, Telepon, WhatsApp, YouTube, Menu).
@@ -98,7 +98,7 @@ Agar pengalaman mendengarkan musik di **Tan-CarPlay** tetap **100% bebas iklan**
 | **RAM** | **3 GB RAM** | **4 GB RAM atau lebih** |
 | **GPU** | OpenGL ES 3.0 (Mali-G71 / Adreno 509 ke atas) | OpenGL ES 3.2 / Vulkan compatible GPU |
 | **Penyimpanan Kosong** | **~150 MB** (APK + cache tile peta vektor) | **300 MB+** |
-| **Koneksi Internet** | 4G / Wi-Fi (untuk peta vektor, routing, lirik, cuaca, YouTube, & Agnes AI) | 4G stabil / 5G |
+| **Koneksi Internet** | 4G / Wi-Fi (untuk peta vektor, routing, lirik, cuaca, YouTube, & Tan! AI) | 4G stabil / 5G |
 | **Sensor & Layanan** | GPS aktif, Mikrofon, **Google App** (Google Voice) & **Speech Recognition & Synthesis from Google** (Google TTS) | Sama + *Notification Access* aktif untuk MediaSession & WhatsApp CarPlay |
 
 > **Catatan Performa:** Aplikasi sudah teruji berjalan mulus di **Samsung Galaxy A30** (Exynos 7904, 4 GB RAM, Mali-G71 MP2, Android 11). Untuk perangkat dengan GPU lebih rendah, aktifkan preset **Smooth 60fps** di tab **Menu**.
@@ -116,9 +116,9 @@ Unduh file instalasi Android (`.apk`) terbaru langsung dari halaman **GitHub Rel
 ## Izin Android yang Digunakan
 
 - **Lokasi (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`)** — Posisi kendaraan di peta 3D, speedometer GPS, routing, cuaca, dan nama Kecamatan.
-- **Mikrofon (`RECORD_AUDIO`)** — Perintah suara Agnes AI & balasan suara WhatsApp.
+- **Mikrofon (`RECORD_AUDIO`)** — Perintah suara **Tan! AI** & balasan suara WhatsApp.
 - **Akses Notifikasi (`BIND_NOTIFICATION_LISTENER_SERVICE`)** — Opsional namun sangat disarankan untuk kontrol musik **Android MediaSession** (ArchiveTune/Spotify/YT Music/dll.) dan **WhatsApp CarPlay** (*live banner* & balas langsung via `RemoteInput`).
-- **Internet & Wake Lock (`INTERNET`, `WAKE_LOCK`)** — Memuat peta vektor, lirik, cuaca, YouTube, Agnes AI, serta menjaga layar tetap menyala saat berkendara.
+- **Internet & Wake Lock (`INTERNET`, `WAKE_LOCK`)** — Memuat peta vektor, lirik, cuaca, YouTube, **Tan! AI**, serta menjaga layar tetap menyala saat berkendara.
 
 ---
 
@@ -129,6 +129,7 @@ Unduh file instalasi Android (`.apk`) terbaru langsung dari halaman **GitHub Rel
   - `com.tancarplay/media` — `MediaSessionManager`, antrean lagu, & cache cover album.
   - `com.tancarplay/voice` — Google Voice (`RecognizerIntent` + `GoogleRecognitionService`) & Google TTS (`com.google.android.tts`).
   - `com.tancarplay/whatsapp` — `CarPlayMediaNotificationListener` + balasan langsung `RemoteInput`.
+- **Asisten Suara (`Tan! AI`)**: Ditenagai di balik layar oleh API berbasis *Agnes AI* (`apihub.agnes-ai.com/v1`, *OpenAI-compatible*).
 - **Peta & Lokasi**: `maplibre_gl`, `geolocator`, OpenFreeMap, OSRM, Nominatim, Open-Meteo.
 - **Media, Web & Lirik**: `video_player`, `webview_flutter`, LRCLIB API.
 
@@ -150,7 +151,7 @@ Unduh file instalasi Android (`.apk`) terbaru langsung dari halaman **GitHub Rel
    ```bash
    cp lib/config/secrets.example.dart lib/config/secrets.local.dart
    ```
-3. **Isi API Key Agnes AI** di `lib/config/secrets.local.dart` *(atau isi langsung lewat ikon gembok di dalam aplikasi)*.
+3. **Isi API Key untuk Tan! AI** (menggunakan API key berbasis Agnes AI) di `lib/config/secrets.local.dart` *(atau isi langsung lewat ikon gembok di dalam aplikasi)*.
    > File `lib/config/secrets.local.dart` otomatis diabaikan oleh `.gitignore` sehingga API key Anda tetap aman dan tidak pernah ter-push ke GitHub.
 4. **Install dependencies & jalankan:**
    ```bash
@@ -173,7 +174,7 @@ lib/
 │   ├── secrets.example.dart      # Template konfigurasi API key (aman di-commit)
 │   └── secrets.local.dart        # Konfigurasi lokal (di-ignore .gitignore)
 ├── services/
-│   ├── agnes_ai_service.dart     # Klien Agnes AI & eksekutor aksi CarPlay
+│   ├── agnes_ai_service.dart     # Klien Tan! AI & eksekutor aksi CarPlay
 │   └── lyrics_service.dart       # Fetcher & parser lirik sinkron LRCLIB
 ├── state/
 │   └── carplay_controller.dart   # State global GPS, cuaca, rute, media, WA
@@ -187,7 +188,7 @@ lib/
 │   ├── youtube_view.dart         # YouTube Embedded WebView
 │   └── apps_settings_view.dart   # Sticky 4x2 App Grid & Pengaturan Performa
 └── widgets/
-    ├── agnes_floating_ai.dart    # Orb mengapung 4-tepi & overlay suara Agnes
+    ├── agnes_floating_ai.dart    # Orb mengapung 4-tepi & overlay suara Tan! AI
     ├── album_artwork.dart        # Cover album & equalizer
     ├── carplay_dock.dart         # Apple CarPlay Liquid Glass Dock
     ├── carplay_map_widget.dart   # MapLibre 3D Vector Map & HUD Navigasi

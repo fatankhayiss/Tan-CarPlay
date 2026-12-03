@@ -56,7 +56,7 @@ class _AgnesFloatingOverlayState extends State<AgnesFloatingOverlay> {
   _VoicePhase _phase = _VoicePhase.idle;
   double _rmsLevel = 0.0;
   String _userTranscript = '';
-  String _agnesReply = 'Ketuk bola Agnes dan mulai bicara...';
+  String _agnesReply = 'Ketuk bola Tan! AI dan mulai bicara...';
   String? _executedActionBadge;
   bool _isErrorReply = false;
 
@@ -101,7 +101,7 @@ class _AgnesFloatingOverlayState extends State<AgnesFloatingOverlay> {
           _isErrorReply = false;
           _executedActionBadge = null;
           _userTranscript = '';
-          _agnesReply = 'Agnes mendengarkan...';
+          _agnesReply = 'Tan! AI mendengarkan...';
         });
         break;
       case 'onRmsChanged':
@@ -206,7 +206,7 @@ class _AgnesFloatingOverlayState extends State<AgnesFloatingOverlay> {
           _phase = _VoicePhase.idle;
           _isErrorReply = true;
           _agnesReply =
-              'Izin mikrofon dibutuhkan agar Agnes bisa mendengar suara Anda.';
+              'Izin mikrofon dibutuhkan agar Tan! AI bisa mendengar suara Anda.';
         });
         return;
       }
@@ -217,7 +217,7 @@ class _AgnesFloatingOverlayState extends State<AgnesFloatingOverlay> {
         _isErrorReply = false;
         _executedActionBadge = null;
         _userTranscript = '';
-        _agnesReply = 'Agnes mendengarkan langsung (Google Mic)...';
+        _agnesReply = 'Tan! AI mendengarkan langsung...';
       });
       final started = await _voiceChannel.invokeMethod<bool>(
             'startListening',
@@ -276,7 +276,7 @@ class _AgnesFloatingOverlayState extends State<AgnesFloatingOverlay> {
           return;
         }
         final errMsg = raw['error']?.toString() ??
-            'Tidak ada suara yang tertangkap. Ketuk bola Agnes untuk coba lagi.';
+            'Tidak ada suara yang tertangkap. Ketuk bola Tan! AI untuk coba lagi.';
         setState(() {
           _phase = _VoicePhase.idle;
           _isErrorReply = true;
@@ -327,7 +327,7 @@ class _AgnesFloatingOverlayState extends State<AgnesFloatingOverlay> {
       _phase = _VoicePhase.thinking;
       _isErrorReply = false;
       _executedActionBadge = null;
-      _agnesReply = 'Agnes sedang berpikir...';
+      _agnesReply = 'Tan! AI sedang berpikir...';
       _history.add(
         AgnesChatMessage(
           role: 'user',
@@ -543,15 +543,18 @@ class _AgnesFloatingOverlayState extends State<AgnesFloatingOverlay> {
               onModelChanged: (m) {
                 AgnesAiService.savePreferredModel(m);
                 setState(() => _selectedModel = m);
-                widget.controller.showToast('Model Agnes: $m');
+                final label = m == 'agnes-3.0-flash'
+                    ? 'Tan! AI Pro (3.0)'
+                    : 'Tan! AI Fast (2.5)';
+                widget.controller.showToast('Mode $label');
               },
               onApiKeySaved: (key) async {
                 await AgnesAiService.saveRuntimeApiKey(key);
                 await _loadAgnesConfig();
                 widget.controller.showToast(
                   key.trim().isNotEmpty
-                      ? 'API Key Agnes tersimpan di perangkat'
-                      : 'API Key runtime dihapus (pakai secrets.local.dart)',
+                      ? 'API Key Tan! AI tersimpan di perangkat'
+                      : 'API Key runtime dihapus (pakai konfigurasi lokal)',
                 );
               },
             ),
@@ -724,19 +727,19 @@ class _AgnesVoiceOverlayState extends State<_AgnesVoiceOverlay>
         );
       case _VoicePhase.thinking:
         return (
-          'Agnes berpikir...',
+          'Tan! AI berpikir...',
           const [Color(0xFFA78BFA), Color(0xFF6366F1), Color(0xFF38BDF8)],
           CupertinoIcons.sparkles,
         );
       case _VoicePhase.speaking:
         return (
-          'Agnes berbicara...',
+          'Tan! AI berbicara...',
           const [Color(0xFF34D399), Color(0xFF0A84FF), Color(0xFF38BDF8)],
           CupertinoIcons.speaker_2_fill,
         );
       case _VoicePhase.idle:
         return (
-          'Ketuk bola untuk bicara',
+          'Your Assistant on the Road',
           const [Color(0xFF38BDF8), Color(0xFF0A84FF), Color(0xFF7C3AED)],
           CupertinoIcons.mic_fill,
         );
@@ -787,7 +790,7 @@ class _AgnesVoiceOverlayState extends State<_AgnesVoiceOverlay>
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'Agnes Voice',
+                                  'Tan! AI',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: CarPlayText.headline
@@ -887,7 +890,7 @@ class _AgnesVoiceOverlayState extends State<_AgnesVoiceOverlay>
                                     fontFamily: 'monospace',
                                   ),
                                   decoration: InputDecoration(
-                                    hintText: 'API Key Agnes AI...',
+                                    hintText: 'API Key Tan! AI...',
                                     hintStyle:
                                         const TextStyle(color: Colors.white38),
                                     isDense: true,
