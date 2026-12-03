@@ -1,8 +1,33 @@
 <div align="center">
-  <img src="assets/icon/tancarplay_logo.png" alt="TanCarPlay Logo" width="112" />
-  <h1>TanCarPlay — Liquid Glass CarPlay for Android</h1>
+  <img src="assets/icon/tancarplay_logo.png" alt="Tan-CarPlay Logo" width="108" />
+  <h1>Tan-CarPlay</h1>
   <p>
-    Aplikasi head-unit & dashboard berkendara bergaya <strong>Apple CarPlay Liquid Glass</strong> berbasis Flutter, dirancang 100% bebas iklan dan dioptimalkan khusus agar berjalan mulus di HP Android kelas menengah (~2019/2020 ke atas).
+    Aplikasi head-unit &amp; dashboard berkendara bergaya <strong>Apple CarPlay Liquid Glass</strong> untuk Android:<br />
+    peta 3D vektor gratis tanpa API key, kontrol musik Android MediaSession bebas iklan dengan lirik karaoke,<br />
+    notifikasi &amp; balas langsung WhatsApp, YouTube terintegrasi, serta asisten suara <strong>Agnes AI</strong>.
+  </p>
+
+  <p>
+    <a href="https://github.com/fatankhayiss/Tan-CarPlay/releases/tag/v0.1-beta">
+      <img src="https://img.shields.io/badge/release-v0.1--beta-ec4899?style=flat" alt="Release v0.1-beta" />
+    </a>
+    <img src="https://img.shields.io/badge/platform-Android%207.0%2B-22c55e?style=flat&logo=android&logoColor=white" alt="Android 7.0+" />
+    <img src="https://img.shields.io/badge/PRs-welcome-f43f5e?style=flat" alt="PRs welcome" />
+    <img src="https://img.shields.io/github/last-commit/fatankhayiss/Tan-CarPlay?label=updated&color=f97316&style=flat" alt="Last Updated" />
+    <a href="https://github.com/fatankhayiss/Tan-CarPlay/releases">
+      <img src="https://img.shields.io/badge/download-APK%20ARM64-3b82f6?style=flat&logo=github&logoColor=white" alt="Download APK" />
+    </a>
+  </p>
+
+  <p>
+    <a href="#tentang-aplikasi">Tentang</a> &middot;
+    <a href="#fitur-utama">Fitur Utama</a> &middot;
+    <a href="#rekomendasi-pemutar-musik-bebas-iklan--ringan">Rekomendasi Musik</a> &middot;
+    <a href="#minimum--recommended-requirements">Minimum Requirements</a> &middot;
+    <a href="#download-apk-v01-beta">Download APK</a> &middot;
+    <a href="#izin-android-yang-digunakan">Izin Android</a> &middot;
+    <a href="#panduan-setup--build-dari-source">Setup &amp; Build</a> &middot;
+    <a href="#struktur-proyek-singkat">Struktur Proyek</a>
   </p>
 </div>
 
@@ -10,7 +35,7 @@
 
 ## Tentang Aplikasi
 
-**TanCarPlay** mengubah smartphone atau head-unit Android menjadi tampilan kokpit **Apple CarPlay** modern dengan desain **Liquid Glass & Glass Motion**. Seluruh komponen dibangun secara native-performant dengan **Flutter + Impeller (OpenGLES)** serta jembatan **Kotlin Android Native** untuk kontrol media, notifikasi WhatsApp langsung, navigasi peta 3D vektor gratis, dan asisten suara AI hands-free (**Agnes AI**).
+**Tan-CarPlay** mengubah smartphone atau head-unit Android menjadi tampilan kokpit **Apple CarPlay** modern dengan desain **Liquid Glass & Glass Motion**. Seluruh antarmuka dibangun menggunakan **Flutter + Impeller (OpenGLES)** serta jembatan **Kotlin Android Native** untuk kontrol media, notifikasi WhatsApp langsung, navigasi peta 3D vektor gratis, dan asisten suara AI *hands-free* (**Agnes AI**).
 
 Aplikasi ini dirancang dan diuji langsung pada perangkat kelas menengah 2019 (**Samsung Galaxy A30 — Exynos 7904, Mali-G71 MP2, Android 11**) baik dalam mode **Landscape** maupun **Portrait**, lengkap dengan dukungan layar penuh *edge-to-edge* di belakang kamera poni (*display cutout*).
 
@@ -31,7 +56,7 @@ Aplikasi ini dirancang dan diuji langsung pada perangkat kelas menengah 2019 (**
 - Pencarian tujuan (Nominatim), kalkulasi rute jalan raya (**OSRM**), dan deteksi otomatis nama **Kecamatan** Indonesia berdasarkan GPS real-time.
 
 ### 3. Kontrol Musik Android MediaSession (0% Iklan)
-- Terhubung langsung ke `MediaSessionManager` Android untuk mengontrol pemutar musik apa pun yang sedang aktif di HP (**Spotify, YouTube Music, Apple Music, pemutar MP3/FLAC lokal**).
+- Terhubung langsung ke `MediaSessionManager` Android untuk mengontrol pemutar musik apa pun yang sedang aktif di HP (**ArchiveTune, Spotify, YouTube Music, Apple Music, pemutar MP3/FLAC lokal**).
 - Menampilkan cover album asli (dengan *smart caching* di sisi Kotlin agar hemat memori & bebas GC stutter), progres waktu real-time, serta daftar antrean lagu asli (`MediaController.queue`).
 
 ### 4. Live Synced Karaoke Lyrics (LRCLIB)
@@ -53,6 +78,17 @@ Aplikasi ini dirancang dan diuji langsung pada perangkat kelas menengah 2019 (**
 
 ---
 
+## Rekomendasi Pemutar Musik (Bebas Iklan & Ringan)
+
+Agar pengalaman mendengarkan musik di **Tan-CarPlay** tetap **100% bebas iklan**, hemat RAM, dan berjalan lancar bahkan pada perangkat Android berspesifikasi *entry-level* maupun kelas menengah, kami merekomendasikan pemutar musik open-source berikut sebagai pasangan utama:
+
+- **[ArchiveTune](https://github.com/rukamori/ArchiveTune)** (`https://github.com/rukamori/ArchiveTune.git`)
+  - **Bebas iklan sepenuhnya** — nyaman digunakan selama perjalanan tanpa gangguan jeda iklan.
+  - **Sangat ringan & responsif** — konsumsi memori rendah sehingga tetap mulus saat dijalankan bersamaan dengan peta 3D dan navigasi di perangkat Android berspesifikasi terbatas.
+  - **Terintegrasi penuh dengan Tan-CarPlay** — cukup aktifkan *Akses Notifikasi* (`TanCarPlay Media Control`), maka judul lagu, cover album, antrean lagu, kontrol play/pause/skip, serta lirik karaoke sinkron di Tan-CarPlay akan langsung berjalan otomatis.
+
+---
+
 ## Minimum & Recommended Requirements
 
 | Komponen | Minimum Requirement | Recommended Requirement |
@@ -69,11 +105,19 @@ Aplikasi ini dirancang dan diuji langsung pada perangkat kelas menengah 2019 (**
 
 ---
 
+## Download APK (v0.1 Beta)
+
+Unduh file instalasi Android (`.apk`) terbaru langsung dari halaman **GitHub Releases**:
+
+- **Rilis Terbaru:** [**Tan-CarPlay v0.1 Beta (`Tan-CarPlay-v0.1-beta-arm64.apk`)**](https://github.com/fatankhayiss/Tan-CarPlay/releases/tag/v0.1-beta)
+
+---
+
 ## Izin Android yang Digunakan
 
 - **Lokasi (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`)** — Posisi kendaraan di peta 3D, speedometer GPS, routing, cuaca, dan nama Kecamatan.
 - **Mikrofon (`RECORD_AUDIO`)** — Perintah suara Agnes AI & balasan suara WhatsApp.
-- **Akses Notifikasi (`BIND_NOTIFICATION_LISTENER_SERVICE`)** — Opsional namun sangat disarankan untuk kontrol musik **Android MediaSession** (Spotify/YT Music/dll.) dan **WhatsApp CarPlay** (*live banner* & balas langsung via `RemoteInput`).
+- **Akses Notifikasi (`BIND_NOTIFICATION_LISTENER_SERVICE`)** — Opsional namun sangat disarankan untuk kontrol musik **Android MediaSession** (ArchiveTune/Spotify/YT Music/dll.) dan **WhatsApp CarPlay** (*live banner* & balas langsung via `RemoteInput`).
 - **Internet & Wake Lock (`INTERNET`, `WAKE_LOCK`)** — Memuat peta vektor, lirik, cuaca, YouTube, Agnes AI, serta menjaga layar tetap menyala saat berkendara.
 
 ---
