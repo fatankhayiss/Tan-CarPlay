@@ -38,6 +38,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 
@@ -234,6 +235,14 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "isPermissionGranted" -> {
                         result.success(isNotificationListenerEnabled())
+                    }
+                    "getAppSignature" -> {
+                        result.success(
+                            mapOf(
+                                "package" to packageName,
+                                "sha1" to getAppCertSha1Hex()
+                            )
+                        )
                     }
                     "openPermissionSettings" -> {
                         try {
@@ -720,6 +729,40 @@ class MainActivity : FlutterActivity() {
         requestVoiceAudioFocus()
         val utteranceId = UUID.randomUUID().toString()
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+    }
+
+    private fun getAppCertSha1Hex(): String {
+        return try {
+            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+                val signingInfo = info.signingInfo
+                if (signingInfo != null) {
+                    if (signingInfo.hasMultipleSigners()) {
+                        signingInfo.apkContentsSigners
+                    } else {
+                        signingInfo.signingCertificateHistory
+                    }
+                } else {
+                    emptyArray()
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val info = packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.GET_SIGNATURES
+                )
+                @Suppress("DEPRECATION")
+                info.signatures ?: emptyArray()
+            }
+            val certBytes = signatures.firstOrNull()?.toByteArray() ?: return ""
+            val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+            digest.joinToString("") { "%02X".format(it) }
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     private fun isNotificationListenerEnabled(): Boolean {

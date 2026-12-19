@@ -11,6 +11,11 @@ class LocalSecrets {
   /// Tempel API Key Agnes AI kamu di sini (di dalam file `secrets.local.dart`).
   static const String agnesApiKey = '';
 
-  /// Pilihan model resmi Agnes AI: 'agnes-3.0-flash' atau 'agnes-2.5-flash'
+  /// Pilihan model resmi: 'agnes-3.0-flash' atau 'agnes-2.5-flash'
   static const String defaultAgnesModel = 'agnes-3.0-flash';
+
+  /// Tempel Google Maps Platform API Key kamu di sini (Maps SDK for Android,
+  /// Places API (New), & Routes API). Otomatis terbaca oleh Android Gradle
+  /// maupun Dart tanpa perlu input dua kali!
+  static const String googleMapsApiKey = '';
 }

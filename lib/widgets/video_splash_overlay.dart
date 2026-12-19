@@ -1,14 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:video_player/video_player.dart';
 
-/// Seamless edge-to-edge Video Splash Overlay playing `assets/media/splash_intro.mp4`.
-/// - Uses `mixWithOthers: true` so background music (Spotify / YT Music / MP3)
-///   is NEVER paused when launching TanCarPlay!
-/// - CarPlay Dashboard & 3D Map pre-warm underneath so when the video finishes
-///   (or user taps to skip), it cross-fades cleanly straight into the live dashboard.
+/// Seamless edge-to-edge Logo Splash Overlay displaying `assets/icon/tancarplay_logo.png`
+/// for 3 seconds before fading cleanly into the live CarPlay Dashboard.
 class VideoSplashOverlay extends StatefulWidget {
   const VideoSplashOverlay({
     super.key,
@@ -22,76 +17,30 @@ class VideoSplashOverlay extends StatefulWidget {
 }
 
 class _VideoSplashOverlayState extends State<VideoSplashOverlay> {
-  static const String _videoAsset = 'assets/media/splash_intro.mp4';
+  static const String _logoAsset = 'assets/icon/tancarplay_logo.png';
+  static const Duration _displayDuration = Duration(seconds: 3);
 
-  VideoPlayerController? _videoController;
-  bool _isReady = false;
   bool _fadingOut = false;
-  Timer? _safetyTimer;
+  Timer? _displayTimer;
 
-  bool get _skipInEnvironment {
-    final inTest =
-        WidgetsBinding.instance.runtimeType.toString().contains('Test');
-    if (inTest) return true;
-    // video_player has native implementations on Android, iOS, macOS, and Web
-    if (kIsWeb) return false;
-    return defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.iOS &&
-        defaultTargetPlatform != TargetPlatform.macOS;
-  }
+  bool get _skipInTest =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   @override
   void initState() {
     super.initState();
-    if (_skipInEnvironment) {
+    if (_skipInTest) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onFinished();
       });
       return;
     }
-    _initVideo();
-  }
-
-  Future<void> _initVideo() async {
-    // Hard safety fallback in case a codec takes too long on an old device
-    _safetyTimer = Timer(const Duration(seconds: 10), _beginFadeOut);
-
-    try {
-      final ctrl = VideoPlayerController.asset(
-        _videoAsset,
-        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
-      );
-      _videoController = ctrl;
-      await ctrl.initialize();
-      if (!mounted) return;
-
-      await ctrl.setLooping(false);
-      await ctrl.setVolume(1.0);
-      ctrl.addListener(_onVideoTick);
-
-      setState(() => _isReady = true);
-      await ctrl.play();
-    } catch (_) {
-      _beginFadeOut();
-    }
-  }
-
-  void _onVideoTick() {
-    final ctrl = _videoController;
-    if (ctrl == null || _fadingOut) return;
-    final val = ctrl.value;
-    if (!val.isInitialized) return;
-
-    final dur = val.duration;
-    if (dur > Duration.zero &&
-        val.position >= dur - const Duration(milliseconds: 120)) {
-      _beginFadeOut();
-    }
+    _displayTimer = Timer(_displayDuration, _beginFadeOut);
   }
 
   void _beginFadeOut() {
     if (_fadingOut || !mounted) return;
-    _safetyTimer?.cancel();
+    _displayTimer?.cancel();
     setState(() => _fadingOut = true);
     Future.delayed(const Duration(milliseconds: 520), () {
       if (mounted) widget.onFinished();
@@ -100,42 +49,34 @@ class _VideoSplashOverlayState extends State<VideoSplashOverlay> {
 
   @override
   void dispose() {
-    _safetyTimer?.cancel();
-    _videoController?.removeListener(_onVideoTick);
-    _videoController?.dispose();
+    _displayTimer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_skipInEnvironment) return const SizedBox.shrink();
-
-    final ctrl = _videoController;
-    final aspectRatio =
-        (ctrl != null && ctrl.value.isInitialized && ctrl.value.aspectRatio > 0)
-            ? ctrl.value.aspectRatio
-            : 16 / 9;
+    if (_skipInTest) return const SizedBox.shrink();
 
     return IgnorePointer(
       ignoring: _fadingOut,
       child: AnimatedOpacity(
         opacity: _fadingOut ? 0.0 : 1.0,
-        duration: const Duration(milliseconds: 480),
+        duration: const Duration(milliseconds: 500),
         curve: Curves.easeOutCubic,
-        child: AnimatedScale(
-          scale: _fadingOut ? 1.04 : 1.0,
-          duration: const Duration(milliseconds: 480),
-          curve: Curves.easeOutCubic,
-          child: ColoredBox(
-            color: const Color(0xFF000000),
-            child: _isReady && ctrl != null
-                ? Center(
-                    child: AspectRatio(
-                      aspectRatio: aspectRatio,
-                      child: VideoPlayer(ctrl),
-                    ),
-                  )
-                : const SizedBox.expand(),
+        child: ColoredBox(
+          color: Colors.black,
+          child: SizedBox.expand(
+            child: Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Image.asset(
+                  _logoAsset,
+                  width: 148,
+                  height: 148,
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
           ),
         ),
       ),

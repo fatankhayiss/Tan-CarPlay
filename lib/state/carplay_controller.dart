@@ -11,10 +11,13 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../config/secrets.local.dart';
 import '../services/lyrics_service.dart';
 import '../theme/carplay_theme.dart';
 
 enum CarPlayTab { dashboard, maps, media, phone, whatsapp, youtube, apps }
+
+enum GoogleMapLayer { normal, hybrid, terrain }
 
 class WhatsAppMessageItem {
   const WhatsAppMessageItem({
@@ -117,6 +120,91 @@ class MediaNowPlaying {
   final Uint8List? artBytes;
 }
 
+class PlaceSearchResult {
+  const PlaceSearchResult({
+    required this.name,
+    required this.subtitle,
+    required this.point,
+    required this.distanceKm,
+    this.placeId = '',
+    this.category = '',
+    this.rating,
+    this.userRatingCount,
+    this.openNow,
+    this.todayHours,
+    this.phoneNumber,
+    this.photoUrls = const [],
+  });
+
+  final String name;
+  final String subtitle;
+  final LatLng point;
+  final double distanceKm;
+  final String placeId;
+  final String category;
+  final double? rating;
+  final int? userRatingCount;
+  final bool? openNow;
+  final String? todayHours;
+  final String? phoneNumber;
+  final List<String> photoUrls;
+
+  PlaceSearchResult copyWith({
+    String? name,
+    String? subtitle,
+    String? category,
+    double? rating,
+    int? userRatingCount,
+    bool? openNow,
+    String? todayHours,
+    String? phoneNumber,
+    List<String>? photoUrls,
+  }) {
+    return PlaceSearchResult(
+      name: name ?? this.name,
+      subtitle: subtitle ?? this.subtitle,
+      point: point,
+      distanceKm: distanceKm,
+      placeId: placeId,
+      category: category ?? this.category,
+      rating: rating ?? this.rating,
+      userRatingCount: userRatingCount ?? this.userRatingCount,
+      openNow: openNow ?? this.openNow,
+      todayHours: todayHours ?? this.todayHours,
+      phoneNumber: phoneNumber ?? this.phoneNumber,
+      photoUrls: photoUrls ?? this.photoUrls,
+    );
+  }
+
+  String get distanceLabel {
+    if (distanceKm < 1.0) {
+      return '${(distanceKm * 1000).round()} m';
+    }
+    return '${distanceKm.toStringAsFixed(distanceKm < 10 ? 1 : 0)} km';
+  }
+}
+
+class RouteTurnStep {
+  const RouteTurnStep({
+    required this.instruction,
+    required this.maneuver,
+    required this.distanceMeters,
+    required this.endPoint,
+  });
+
+  final String instruction;
+  final String maneuver;
+  final int distanceMeters;
+  final LatLng endPoint;
+
+  String get distanceLabel {
+    if (distanceMeters < 1000) {
+      return '${math.max(10, (distanceMeters / 10).round() * 10)} m';
+    }
+    return '${(distanceMeters / 1000.0).toStringAsFixed(1)} km';
+  }
+}
+
 class NavigationRouteInfo {
   const NavigationRouteInfo({
     required this.destinationName,
@@ -125,6 +213,7 @@ class NavigationRouteInfo {
     required this.distanceKm,
     required this.durationMin,
     required this.nextInstruction,
+    this.steps = const [],
   });
 
   final String destinationName;
@@ -133,6 +222,7 @@ class NavigationRouteInfo {
   final double distanceKm;
   final int durationMin;
   final String nextInstruction;
+  final List<RouteTurnStep> steps;
 }
 
 class CarPlayController extends ChangeNotifier {
@@ -142,6 +232,38 @@ class CarPlayController extends ChangeNotifier {
       MethodChannel('com.tancarplay/whatsapp');
   static const MethodChannel _voiceChannel =
       MethodChannel('com.tancarplay/voice');
+  static const String _defineMapsApiKey =
+      String.fromEnvironment('GOOGLE_MAPS_API_KEY');
+
+  String _androidPackageName = '';
+  String _androidCertSha1 = '';
+
+  String get googleMapsApiKey {
+    if (_defineMapsApiKey.trim().isNotEmpty) return _defineMapsApiKey.trim();
+    return LocalSecrets.googleMapsApiKey.trim();
+  }
+
+  /// Official Google Android app restriction headers (`X-Android-Package` &
+  /// `X-Android-Cert` SHA-1 uppercase hex without colons) so REST calls to
+  /// Places API (New), Routes API, Geocoding API, & Place Photos work seamlessly
+  /// even when the Google API Key is locked to Android apps!
+  Map<String, String> get googleAuthHeaders => {
+        if (_androidPackageName.isNotEmpty)
+          'X-Android-Package': _androidPackageName,
+        if (_androidCertSha1.isNotEmpty) 'X-Android-Cert': _androidCertSha1,
+      };
+
+  Future<void> _ensureAndroidSignatureLoaded() async {
+    if (!isAndroidPlatform || _androidCertSha1.isNotEmpty) return;
+    try {
+      final raw = await _mediaChannel
+          .invokeMethod<Map<dynamic, dynamic>>('getAppSignature');
+      if (raw != null) {
+        _androidPackageName = raw['package']?.toString().trim() ?? '';
+        _androidCertSha1 = raw['sha1']?.toString().trim() ?? '';
+      }
+    } catch (_) {}
+  }
 
   static const List<DemoTrack> demoTracks = [
     DemoTrack(
@@ -193,13 +315,57 @@ class CarPlayController extends ChangeNotifier {
 
   // Navigation & UI state
   CarPlayTab currentTab = CarPlayTab.dashboard;
+  int tabSlideDirection = 0;
   GlassQuality glassQuality = GlassQuality.liquid;
   WallpaperPreset wallpaperPreset = WallpaperPreset.dynamicAlbum;
   bool darkMap = true;
+  bool trafficEnabled = true;
+  GoogleMapLayer mapLayer = GoogleMapLayer.normal;
   bool headingUp = true;
   bool tilt3D = true;
   bool autoFollowGps = true;
   bool isSearchingRoute = false;
+
+  // Selected Place Detail (Google Maps inspect-before-route card!)
+  PlaceSearchResult? selectedPlace;
+  bool isLoadingPlaceDetails = false;
+
+  // In-app Google Turn-by-Turn Navigation state
+  bool isNavigating = false;
+  bool voiceGuidanceEnabled = true;
+  int currentStepIndex = 0;
+  int distanceToNextTurnMeters = 0;
+  double remainingKm = 0;
+  int remainingMin = 0;
+  int _lastSpokenStepIndex = -1;
+
+  RouteTurnStep? get activeTurnStep {
+    final route = activeRoute;
+    if (route == null || route.steps.isEmpty) return null;
+    final idx = currentStepIndex.clamp(0, route.steps.length - 1);
+    return route.steps[idx];
+  }
+
+  String get mapLayerLabel {
+    switch (mapLayer) {
+      case GoogleMapLayer.normal:
+        return 'Normal';
+      case GoogleMapLayer.hybrid:
+        return 'Satelit';
+      case GoogleMapLayer.terrain:
+        return 'Medan';
+    }
+  }
+
+  String get etaClockText {
+    final mins = isNavigating
+        ? remainingMin
+        : (activeRoute?.durationMin ?? 0);
+    final eta = DateTime.now().add(Duration(minutes: math.max(1, mins)));
+    final hh = eta.hour.toString().padLeft(2, '0');
+    final mm = eta.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
 
   // Clock
   String clockText = '05:25';
@@ -401,6 +567,7 @@ class CarPlayController extends ChangeNotifier {
     _fetchWeather(currentPosition.latitude, currentPosition.longitude);
     _reverseGeocodeDistrict(currentPosition.latitude, currentPosition.longitude);
     if (isAndroidPlatform) {
+      await _ensureAndroidSignatureLoaded();
       _setupWhatsAppChannel();
       await refreshAndroidMediaPermission();
       await refreshWhatsAppMessages();
@@ -582,6 +749,10 @@ class CarPlayController extends ChangeNotifier {
       wallpaperPreset = WallpaperPreset
           .values[wpIndex.clamp(0, WallpaperPreset.values.length - 1)];
       darkMap = prefs.getBool('cp_dark_map') ?? true;
+      trafficEnabled = prefs.getBool('cp_traffic') ?? true;
+      final layerIdx = prefs.getInt('cp_map_layer') ?? 0;
+      mapLayer = GoogleMapLayer
+          .values[layerIdx.clamp(0, GoogleMapLayer.values.length - 1)];
       headingUp = prefs.getBool('cp_heading_up') ?? true;
       tilt3D = prefs.getBool('cp_tilt_3d') ?? true;
       final savedRecent = prefs.getStringList('cp_recent_dest');
@@ -598,6 +769,8 @@ class CarPlayController extends ChangeNotifier {
       await prefs.setInt('cp_glass_quality', glassQuality.index);
       await prefs.setInt('cp_wallpaper', wallpaperPreset.index);
       await prefs.setBool('cp_dark_map', darkMap);
+      await prefs.setBool('cp_traffic', trafficEnabled);
+      await prefs.setInt('cp_map_layer', mapLayer.index);
       await prefs.setBool('cp_heading_up', headingUp);
       await prefs.setBool('cp_tilt_3d', tilt3D);
       await prefs.setStringList('cp_recent_dest', recentDestinations);
@@ -614,13 +787,53 @@ class CarPlayController extends ChangeNotifier {
     });
   }
 
-  void switchTab(CarPlayTab tab) {
+  static const List<CarPlayTab> _swipeTabOrder = [
+    CarPlayTab.dashboard,
+    CarPlayTab.media,
+    CarPlayTab.phone,
+    CarPlayTab.apps,
+  ];
+
+  void switchTab(CarPlayTab tab, {int slideDirection = 0}) {
     if (currentTab == tab) return;
+    tabSlideDirection = slideDirection;
     currentTab = tab;
     notifyListeners();
   }
 
+  /// Swipes between adjacent non-map tabs (`Dashboard <-> Musik <-> Telepon <-> Menu`).
+  /// Fullscreen Maps is intentionally excluded so map panning never conflicts.
+  /// On sub-apps (`WhatsApp` / `YouTube`), swiping right returns to `Menu`.
+  bool swipeToAdjacentTab({required bool toNext}) {
+    if (currentTab == CarPlayTab.maps) return false;
+
+    if (currentTab == CarPlayTab.whatsapp) {
+      if (!toNext) {
+        switchTab(CarPlayTab.apps, slideDirection: -1);
+        return true;
+      }
+      switchTab(CarPlayTab.youtube, slideDirection: 1);
+      return true;
+    }
+    if (currentTab == CarPlayTab.youtube) {
+      if (!toNext) {
+        switchTab(CarPlayTab.apps, slideDirection: -1);
+        return true;
+      }
+      return false;
+    }
+
+    final idx = _swipeTabOrder.indexOf(currentTab);
+    if (idx < 0) return false;
+    final nextIdx = idx + (toNext ? 1 : -1);
+    if (nextIdx < 0 || nextIdx >= _swipeTabOrder.length) return false;
+
+    switchTab(_swipeTabOrder[nextIdx], slideDirection: toNext ? 1 : -1);
+    return true;
+  }
+
   void toggleDashboardOrApps() {
+    tabSlideDirection = 0;
     currentTab = currentTab == CarPlayTab.dashboard
         ? CarPlayTab.apps
         : CarPlayTab.dashboard;
@@ -649,6 +862,127 @@ class CarPlayController extends ChangeNotifier {
     _savePrefs();
     showToast(darkMap ? 'Peta Mode Malam aktif' : 'Peta Mode Siang aktif');
     notifyListeners();
+  }
+
+  void toggleTraffic() {
+    trafficEnabled = !trafficEnabled;
+    _savePrefs();
+    showToast(
+      trafficEnabled
+          ? 'Info Kemacetan Live Traffic aktif'
+          : 'Info Kemacetan disembunyikan',
+    );
+    notifyListeners();
+  }
+
+  void cycleMapLayer() {
+    final nextIdx = (mapLayer.index + 1) % GoogleMapLayer.values.length;
+    mapLayer = GoogleMapLayer.values[nextIdx];
+    _savePrefs();
+    showToast('Layer Google Maps: $mapLayerLabel');
+    notifyListeners();
+  }
+
+  void toggleVoiceGuidance() {
+    voiceGuidanceEnabled = !voiceGuidanceEnabled;
+    showToast(
+      voiceGuidanceEnabled
+          ? 'Panduan suara navigasi aktif'
+          : 'Panduan suara navigasi dibisukan',
+    );
+    notifyListeners();
+  }
+
+  void startInAppNavigation() {
+    final route = activeRoute;
+    if (route == null) return;
+    isNavigating = true;
+    autoFollowGps = true;
+    headingUp = true;
+    tilt3D = true;
+    currentStepIndex = 0;
+    remainingKm = route.distanceKm;
+    remainingMin = route.durationMin;
+    distanceToNextTurnMeters = route.steps.isNotEmpty
+        ? route.steps.first.distanceMeters
+        : (route.distanceKm * 1000).round();
+    _lastSpokenStepIndex = -1;
+    showToast('Navigasi ke ${route.destinationName} dimulai');
+    _announceStepIfNeeded(0, forceIntro: true);
+    notifyListeners();
+  }
+
+  void stopNavigation() {
+    if (!isNavigating) return;
+    isNavigating = false;
+    _lastSpokenStepIndex = -1;
+    showToast('Navigasi diakhiri');
+    notifyListeners();
+  }
+
+  Future<void> _announceStepIfNeeded(
+    int stepIdx, {
+    bool forceIntro = false,
+  }) async {
+    if (!voiceGuidanceEnabled || !isAndroidPlatform) return;
+    if (_lastSpokenStepIndex == stepIdx) return;
+    final route = activeRoute;
+    if (route == null) return;
+    _lastSpokenStepIndex = stepIdx;
+    final step = route.steps.isNotEmpty
+        ? route.steps[stepIdx.clamp(0, route.steps.length - 1)]
+        : null;
+    final spoken = forceIntro
+        ? 'Memulai navigasi menuju ${route.destinationName}. ${step?.instruction ?? route.nextInstruction}.'
+        : (step?.instruction ?? '');
+    if (spoken.isEmpty) return;
+    try {
+      await _voiceChannel.invokeMethod('speak', {'text': spoken});
+    } catch (_) {}
+  }
+
+  void _updateActiveNavigationProgress() {
+    final route = activeRoute;
+    if (!isNavigating || route == null) return;
+    const distCalc = Distance();
+
+    final destMeters = distCalc.as(
+      LengthUnit.Meter,
+      currentPosition,
+      route.destinationPoint,
+    );
+    remainingKm = destMeters / 1000.0;
+    final avgSpeedKmh = speedKmh > 12 ? speedKmh : 32.0;
+    remainingMin = math.max(1, ((remainingKm / avgSpeedKmh) * 60.0).round());
+
+    if (destMeters <= 45) {
+      isNavigating = false;
+      showToast('Anda telah tiba di ${route.destinationName}');
+      if (voiceGuidanceEnabled && isAndroidPlatform) {
+        _voiceChannel.invokeMethod(
+          'speak',
+          {'text': 'Anda telah tiba di tujuan, ${route.destinationName}.'},
+        ).catchError((_) {});
+      }
+      return;
+    }
+
+    if (route.steps.isNotEmpty) {
+      final idx = currentStepIndex.clamp(0, route.steps.length - 1);
+      final stepEndMeters = distCalc.as(
+        LengthUnit.Meter,
+        currentPosition,
+        route.steps[idx].endPoint,
+      );
+      distanceToNextTurnMeters = stepEndMeters.round();
+      if (stepEndMeters <= 40 && idx + 1 < route.steps.length) {
+        currentStepIndex = idx + 1;
+        distanceToNextTurnMeters = route.steps[currentStepIndex].distanceMeters;
+        _announceStepIfNeeded(currentStepIndex);
+      }
+    } else {
+      distanceToNextTurnMeters = destMeters.round();
+    }
   }
 
   void toggleHeadingUp() {
@@ -817,6 +1151,7 @@ class CarPlayController extends ChangeNotifier {
             (math.sin(rad) * metersPerSec) /
                 (111320.0 * math.cos(currentPosition.latitude * math.pi / 180.0));
         currentPosition = LatLng(nextLat, nextLng);
+        _updateActiveNavigationProgress();
         structuralChange = true;
       }
 
@@ -875,15 +1210,73 @@ class CarPlayController extends ChangeNotifier {
             _fetchWeather(pos.latitude, pos.longitude);
           }
         }
+        _updateActiveNavigationProgress();
         notifyListeners();
       }, onError: (_) {});
     } catch (_) {}
   }
 
-  /// Reverse-geocodes exact GPS coordinates to the real Indonesian Kecamatan
-  /// (e.g. Kalideres, Buahbatu, Bojongsoang) via OpenStreetMap Nominatim.
+  /// Reverse-geocodes exact GPS coordinates to the real Indonesian Kecamatan:
+  /// 1. Primary: Google Geocoding API (if Google Maps API Key has Geocoding enabled).
+  /// 2. Fallback: OpenStreetMap Nominatim.
   Future<void> _reverseGeocodeDistrict(double lat, double lng) async {
     _lastGeocodedPos = LatLng(lat, lng);
+
+    final gKey = googleMapsApiKey;
+    if (gKey.isNotEmpty) {
+      await _ensureAndroidSignatureLoaded();
+      try {
+        final gUri = Uri.https('maps.googleapis.com', '/maps/api/geocode/json', {
+          'latlng': '$lat,$lng',
+          'language': 'id',
+          'key': gKey,
+        });
+        final gRes = await http
+            .get(gUri, headers: googleAuthHeaders)
+            .timeout(const Duration(seconds: 6));
+        if (gRes.statusCode == 200) {
+          final gData = jsonDecode(gRes.body) as Map<String, dynamic>;
+          final results = gData['results'] as List<dynamic>?;
+          if (results != null && results.isNotEmpty) {
+            String? kec;
+            String? city;
+            for (final r in results.take(3)) {
+              final comps = (r as Map)['address_components'] as List<dynamic>?;
+              if (comps == null) continue;
+              for (final c in comps) {
+                final types = ((c as Map)['types'] as List<dynamic>? ?? const [])
+                    .map((e) => e.toString())
+                    .toSet();
+                final name = c['long_name']?.toString().trim() ?? '';
+                if (name.isEmpty) continue;
+                if (kec == null &&
+                    (types.contains('administrative_area_level_3') ||
+                        types.contains('sublocality_level_1'))) {
+                  kec = name;
+                }
+                if (city == null &&
+                    (types.contains('administrative_area_level_2') ||
+                        types.contains('locality'))) {
+                  city = name;
+                }
+              }
+            }
+            if (kec != null && kec.isNotEmpty) {
+              weatherCity = kec
+                  .replaceFirst(
+                    RegExp(r'^(Kecamatan|Kec\.?)\s+', caseSensitive: false),
+                    '',
+                  )
+                  .trim();
+              if (city != null && city.isNotEmpty) weatherRegion = city;
+              notifyListeners();
+              return;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     try {
       final uri = Uri.parse(
         'https://nominatim.openstreetmap.org/reverse'
@@ -1017,97 +1410,560 @@ class CarPlayController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Searches a destination or nearby POI using OpenStreetMap Nominatim
-  /// and fetches a live driving route polyline via OSRM (zero API key required).
-  Future<void> searchAndRoute(String query) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) return;
+  /// Searches places & nearby POIs using Photon (fast fuzzy OSM autocomplete
+  /// biased to live GPS) with automatic fallback to Nominatim (Indonesia).
+  /// Zero API key required!
+  Future<List<PlaceSearchResult>> searchPlaces(String query) async {
+    final raw = query.trim();
+    if (raw.isEmpty) return const [];
 
+    // Strip Indonesian proximity filler words ("terdekat", "dekat sini") because
+    // OSM geocoders already bias by GPS lat/lon and the literal word breaks matching.
+    final cleaned = raw
+        .replaceAll(
+          RegExp(r'\b(terdekat|dekat\s+sini|sekitar\s+sini|di\s+sekitar)\b',
+              caseSensitive: false),
+          '',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final effectiveQuery = cleaned.isNotEmpty ? cleaned : raw;
+
+    final lat = currentPosition.latitude;
+    final lng = currentPosition.longitude;
+    const distCalc = Distance();
+
+    final List<PlaceSearchResult> results = [];
+    final Set<String> seen = {};
+
+    void addCandidate({
+      required String name,
+      required String subtitle,
+      required double destLat,
+      required double destLng,
+      String placeId = '',
+      String category = '',
+    }) {
+      final cleanName = name.trim();
+      if (cleanName.isEmpty) return;
+      final pt = LatLng(destLat, destLng);
+      final km = distCalc.as(LengthUnit.Kilometer, currentPosition, pt);
+      final dedupeKey =
+          '${cleanName.toLowerCase()}|${destLat.toStringAsFixed(3)}|${destLng.toStringAsFixed(3)}';
+      if (!seen.add(dedupeKey)) return;
+      results.add(
+        PlaceSearchResult(
+          name: cleanName,
+          subtitle: subtitle.trim(),
+          point: pt,
+          distanceKm: km,
+          placeId: placeId.trim(),
+          category: category.trim(),
+        ),
+      );
+    }
+
+    // 0. Primary: Google Places API (New) when Google Maps API Key is configured!
+    // Uses minimal field mask (id, displayName, formattedAddress, location, primaryTypeDisplayName)
+    // so live typing stays fast & quota-friendly; rich photos/rating load only on tap!
+    final gKey = googleMapsApiKey;
+    if (gKey.isNotEmpty) {
+      await _ensureAndroidSignatureLoaded();
+      try {
+        final placesUri = Uri.parse(
+          'https://places.googleapis.com/v1/places:searchText',
+        );
+        final gRes = await http
+            .post(
+              placesUri,
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': gKey,
+                'X-Goog-FieldMask':
+                    'places.id,places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName',
+                ...googleAuthHeaders,
+              },
+              body: jsonEncode({
+                'textQuery': effectiveQuery,
+                'languageCode': 'id',
+                'regionCode': 'ID',
+                'maxResultCount': 6,
+                'locationBias': {
+                  'circle': {
+                    'center': {'latitude': lat, 'longitude': lng},
+                    'radius': 15000.0,
+                  },
+                },
+              }),
+            )
+            .timeout(const Duration(seconds: 7));
+        if (gRes.statusCode == 200) {
+          final gData = jsonDecode(gRes.body) as Map<String, dynamic>;
+          final places = gData['places'] as List<dynamic>? ?? const [];
+          for (final p in places) {
+            if (p is! Map) continue;
+            final loc = p['location'] as Map?;
+            final pLat = (loc?['latitude'] as num?)?.toDouble();
+            final pLng = (loc?['longitude'] as num?)?.toDouble();
+            if (pLat == null || pLng == null) continue;
+            final pId = p['id']?.toString().trim() ?? '';
+            final displayObj = p['displayName'] as Map?;
+            final pName =
+                displayObj?['text']?.toString().trim() ?? effectiveQuery;
+            final addr = p['formattedAddress']?.toString().trim() ?? '';
+            final typeObj = p['primaryTypeDisplayName'] as Map?;
+            final cat = typeObj?['text']?.toString().trim() ?? '';
+            addCandidate(
+              name: pName,
+              subtitle: addr,
+              destLat: pLat,
+              destLng: pLng,
+              placeId: pId,
+              category: cat,
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 1. Secondary/Fallback: Photon (Komoot OSM fuzzy autocomplete, fast & GPS-biased)
+    if (results.isEmpty) {
+      try {
+        final photonUri = Uri.https('photon.komoot.io', '/api/', {
+          'q': effectiveQuery,
+          'lat': lat.toStringAsFixed(5),
+          'lon': lng.toStringAsFixed(5),
+          'limit': '8',
+        });
+        final res = await http
+            .get(
+              photonUri,
+              headers: const {'User-Agent': 'TanCarPlay/1.0 (Flutter CarPlay)'},
+            )
+            .timeout(const Duration(seconds: 7));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body) as Map<String, dynamic>;
+          final features = data['features'] as List<dynamic>? ?? const [];
+          for (final f in features) {
+            if (f is! Map) continue;
+            final geom = f['geometry'] as Map?;
+            final coords = geom?['coordinates'] as List?;
+            final props = f['properties'] as Map?;
+            if (coords == null || coords.length < 2 || props == null) continue;
+
+            final pLng = (coords[0] as num).toDouble();
+            final pLat = (coords[1] as num).toDouble();
+            final pName = (props['name'] ??
+                    props['street'] ??
+                    props['district'] ??
+                    props['city'] ??
+                    '')
+                .toString()
+                .trim();
+            final subParts = <String>[
+              if (props['street'] != null &&
+                  props['street'].toString().trim() != pName)
+                props['street'].toString().trim(),
+              if (props['district'] != null &&
+                  props['district'].toString().trim() != pName)
+                props['district'].toString().trim(),
+              if (props['city'] != null &&
+                  props['city'].toString().trim() != pName)
+                props['city'].toString().trim(),
+              if (props['county'] != null &&
+                  props['city'] == null &&
+                  props['county'].toString().trim() != pName)
+                props['county'].toString().trim(),
+              if (props['state'] != null) props['state'].toString().trim(),
+            ].where((s) => s.isNotEmpty).toList();
+
+            addCandidate(
+              name: pName.isNotEmpty ? pName : effectiveQuery,
+              subtitle: subParts.take(3).join(', '),
+              destLat: pLat,
+              destLng: pLng,
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 2. Fallback: OpenStreetMap Nominatim (Indonesia-biased) if Photon returned few/no hits
+    if (results.length < 2) {
+      try {
+        final viewbox =
+            '${lng - 0.35},${lat + 0.35},${lng + 0.35},${lat - 0.35}';
+        final nomUri = Uri.https('nominatim.openstreetmap.org', '/search', {
+          'q': effectiveQuery,
+          'format': 'json',
+          'addressdetails': '1',
+          'limit': '6',
+          'countrycodes': 'id',
+          'accept-language': 'id',
+          'viewbox': viewbox,
+        });
+        final nomRes = await http
+            .get(
+              nomUri,
+              headers: const {
+                'User-Agent': 'TanCarPlay/1.0 (https://github.com/fatankhayiss/Tan-CarPlay)',
+              },
+            )
+            .timeout(const Duration(seconds: 7));
+        if (nomRes.statusCode == 200) {
+          final nomList = jsonDecode(nomRes.body) as List<dynamic>;
+          for (final item in nomList) {
+            if (item is! Map) continue;
+            final pLat = double.tryParse(item['lat']?.toString() ?? '');
+            final pLng = double.tryParse(item['lon']?.toString() ?? '');
+            if (pLat == null || pLng == null) continue;
+            final display = item['display_name']?.toString() ?? effectiveQuery;
+            final parts = display
+                .split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+            final title = parts.isNotEmpty ? parts.first : effectiveQuery;
+            final sub = parts.length > 1 ? parts.skip(1).take(3).join(', ') : '';
+            addCandidate(
+              name: title,
+              subtitle: sub,
+              destLat: pLat,
+              destLng: pLng,
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Sort generic POI searches (e.g. SPBU, Masjid, Cafe) strictly by closest distance
+    final isGenericPoi = RegExp(
+      r'^(spbu|pom bensin|masjid|mushola|cafe|kopi|minimarket|indomaret|alfamart|bengkel|rumah sakit|rs|atm|rest area|parkir)',
+      caseSensitive: false,
+    ).hasMatch(effectiveQuery);
+    if (isGenericPoi) {
+      results.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+    }
+
+    return results.take(6).toList();
+  }
+
+  /// Inspects a searched place on Google Maps (zooms to pin + loads Google
+  /// Place Details: real photos, star rating, review count, open/closed status,
+  /// opening hours, and phone number) WITHOUT starting navigation yet!
+  Future<void> inspectPlace(PlaceSearchResult place) async {
+    selectedPlace = place;
+    activeRoute = null;
+    isNavigating = false;
+    autoFollowGps = false;
+    isLoadingPlaceDetails =
+        place.placeId.isNotEmpty && googleMapsApiKey.isNotEmpty;
+
+    recentDestinations.removeWhere(
+      (d) => d.toLowerCase() == place.name.toLowerCase(),
+    );
+    recentDestinations.insert(0, place.name);
+    if (recentDestinations.length > 6) {
+      recentDestinations = recentDestinations.take(6).toList();
+    }
+    _savePrefs();
+    notifyListeners();
+
+    final gKey = googleMapsApiKey;
+    if (place.placeId.isEmpty || gKey.isEmpty) return;
+
+    await _ensureAndroidSignatureLoaded();
+    try {
+      final detailUri = Uri.https(
+        'places.googleapis.com',
+        '/v1/places/${place.placeId}',
+        {'languageCode': 'id'},
+      );
+      final res = await http
+          .get(
+            detailUri,
+            headers: {
+              'X-Goog-Api-Key': gKey,
+              'X-Goog-FieldMask':
+                  'id,displayName,formattedAddress,primaryTypeDisplayName,rating,userRatingCount,currentOpeningHours,nationalPhoneNumber,photos',
+              ...googleAuthHeaders,
+            },
+          )
+          .timeout(const Duration(seconds: 7));
+      if (selectedPlace?.placeId != place.placeId) return;
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final rating = (data['rating'] as num?)?.toDouble();
+        final reviewCount = (data['userRatingCount'] as num?)?.toInt();
+        final phone = data['nationalPhoneNumber']?.toString().trim();
+        final addr = data['formattedAddress']?.toString().trim();
+        final typeObj = data['primaryTypeDisplayName'] as Map?;
+        final cat = typeObj?['text']?.toString().trim();
+
+        final hoursObj = data['currentOpeningHours'] as Map?;
+        final openNow = hoursObj?['openNow'] as bool?;
+        String? todayHours;
+        final weekdayDescs = hoursObj?['weekdayDescriptions'] as List<dynamic>?;
+        if (weekdayDescs != null && weekdayDescs.isNotEmpty) {
+          // DateTime.weekday: Monday = 1 -> index 0 in Google weekdayDescriptions
+          final idx = (DateTime.now().weekday - 1).clamp(
+            0,
+            weekdayDescs.length - 1,
+          );
+          todayHours = weekdayDescs[idx]?.toString().trim();
+        }
+
+        final List<String> photoUrls = [];
+        final rawPhotos = data['photos'] as List<dynamic>?;
+        if (rawPhotos != null) {
+          for (final ph in rawPhotos.take(4)) {
+            if (ph is! Map) continue;
+            final photoName = ph['name']?.toString().trim() ?? '';
+            if (photoName.isEmpty) continue;
+            photoUrls.add(
+              'https://places.googleapis.com/v1/$photoName/media'
+              '?maxWidthPx=640&maxHeightPx=360&key=$gKey',
+            );
+          }
+        }
+
+        selectedPlace = place.copyWith(
+          subtitle: (addr != null && addr.isNotEmpty) ? addr : null,
+          category: (cat != null && cat.isNotEmpty) ? cat : null,
+          rating: rating,
+          userRatingCount: reviewCount,
+          openNow: openNow,
+          todayHours: todayHours,
+          phoneNumber: (phone != null && phone.isNotEmpty) ? phone : null,
+          photoUrls: photoUrls,
+        );
+      }
+    } catch (_) {
+    } finally {
+      if (selectedPlace?.placeId == place.placeId) {
+        isLoadingPlaceDetails = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void clearSelectedPlace() {
+    if (selectedPlace == null && !isLoadingPlaceDetails) return;
+    selectedPlace = null;
+    isLoadingPlaceDetails = false;
+    notifyListeners();
+  }
+
+  Future<void> startNavigationToPlace(PlaceSearchResult place) async {
+    await routeToPlace(place);
+    if (activeRoute != null) {
+      startInAppNavigation();
+    }
+  }
+
+  /// Calculates live driving route via Google Routes API (with OSRM fallback)
+  /// to a selected [PlaceSearchResult].
+  Future<void> routeToPlace(PlaceSearchResult place) async {
+    selectedPlace = null;
+    isLoadingPlaceDetails = false;
     isSearchingRoute = true;
     notifyListeners();
 
     try {
       final lat = currentPosition.latitude;
       final lng = currentPosition.longitude;
-      final viewbox = '${lng - 0.15},${lat + 0.15},${lng + 0.15},${lat - 0.15}';
+      final destPoint = place.point;
+      final destLat = destPoint.latitude;
+      final destLng = destPoint.longitude;
+      final shortName = place.name;
 
-      final geoUri = Uri.parse(
-        'https://nominatim.openstreetmap.org/search'
-        '?q=${Uri.encodeComponent(trimmed)}&format=json&limit=1&viewbox=$viewbox',
-      );
-      final geoRes = await http.get(
-        geoUri,
-        headers: {'User-Agent': 'TanCarPlay/1.0 (Flutter CarPlay Demo)'},
-      ).timeout(const Duration(seconds: 8));
-
-      if (geoRes.statusCode != 200) {
-        throw Exception('Geocoding failed');
-      }
-
-      final geoList = jsonDecode(geoRes.body) as List<dynamic>;
-      if (geoList.isEmpty) {
-        showToast('Tujuan "$trimmed" tidak ditemukan');
-        isSearchingRoute = false;
-        notifyListeners();
-        return;
-      }
-
-      final first = geoList.first as Map<String, dynamic>;
-      final destLat = double.parse(first['lat'].toString());
-      final destLng = double.parse(first['lon'].toString());
-      final destPoint = LatLng(destLat, destLng);
-      final shortName =
-          (first['display_name']?.toString().split(',').first ?? trimmed)
-              .trim();
-
-      // Fetch actual driving route polyline from OSRM
       List<LatLng> routePoints = [currentPosition, destPoint];
-      double distKm =
-          const Distance().as(LengthUnit.Kilometer, currentPosition, destPoint);
+      double distKm = place.distanceKm;
       int durMin = math.max(2, (distKm / 0.55).round());
       String instruction = 'Ikuti jalur menuju $shortName';
+      final List<RouteTurnStep> parsedSteps = [];
+      bool routeResolved = false;
 
-      try {
-        final osrmUri = Uri.parse(
-          'https://router.project-osrm.org/route/v1/driving/'
-          '$lng,$lat;$destLng,$destLat?overview=full&geometries=geojson&steps=true',
-        );
-        final osrmRes =
-            await http.get(osrmUri).timeout(const Duration(seconds: 8));
-        if (osrmRes.statusCode == 200) {
-          final osrmJson = jsonDecode(osrmRes.body) as Map<String, dynamic>;
-          final routes = osrmJson['routes'] as List<dynamic>?;
-          if (routes != null && routes.isNotEmpty) {
-            final r0 = routes.first as Map<String, dynamic>;
-            distKm = ((r0['distance'] as num).toDouble()) / 1000.0;
-            durMin = math.max(1, (((r0['duration'] as num).toDouble()) / 60.0).round());
-
-            final coords =
-                (r0['geometry']['coordinates'] as List<dynamic>?) ?? [];
-            if (coords.isNotEmpty) {
-              routePoints = coords
-                  .map((c) => LatLng(
-                        (c[1] as num).toDouble(),
-                        (c[0] as num).toDouble(),
-                      ))
-                  .toList();
-            }
-
-            final legs = r0['legs'] as List<dynamic>?;
-            if (legs != null && legs.isNotEmpty) {
-              final steps = legs.first['steps'] as List<dynamic>?;
-              if (steps != null && steps.length > 1) {
-                final step = steps[1] as Map<String, dynamic>;
-                final road = (step['name']?.toString() ?? '').trim();
-                final modifier =
-                    (step['maneuver']?['modifier']?.toString() ?? '').trim();
-                instruction = _formatIndonesianManeuver(modifier, road);
+      // 1. Primary: Google Routes API (traffic-aware ETA & full Indonesian turn-by-turn steps!)
+      final gKey = googleMapsApiKey;
+      if (gKey.isNotEmpty) {
+        await _ensureAndroidSignatureLoaded();
+        try {
+          final routesUri = Uri.parse(
+            'https://routes.googleapis.com/directions/v2:computeRoutes',
+          );
+          final gRes = await http
+              .post(
+                routesUri,
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Goog-Api-Key': gKey,
+                  'X-Goog-FieldMask':
+                      'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.distanceMeters,routes.legs.steps.endLocation,routes.legs.steps.navigationInstruction',
+                  ...googleAuthHeaders,
+                },
+                body: jsonEncode({
+                  'origin': {
+                    'location': {
+                      'latLng': {'latitude': lat, 'longitude': lng},
+                    },
+                  },
+                  'destination': {
+                    'location': {
+                      'latLng': {'latitude': destLat, 'longitude': destLng},
+                    },
+                  },
+                  'travelMode': 'DRIVE',
+                  'routingPreference': 'TRAFFIC_AWARE',
+                  'languageCode': 'id',
+                }),
+              )
+              .timeout(const Duration(seconds: 8));
+          if (gRes.statusCode == 200) {
+            final gJson = jsonDecode(gRes.body) as Map<String, dynamic>;
+            final routes = gJson['routes'] as List<dynamic>?;
+            if (routes != null && routes.isNotEmpty) {
+              final r0 = routes.first as Map<String, dynamic>;
+              final distMeters = (r0['distanceMeters'] as num?)?.toDouble();
+              if (distMeters != null && distMeters > 0) {
+                distKm = distMeters / 1000.0;
+              }
+              final durStr = r0['duration']?.toString() ?? '';
+              final durSec = int.tryParse(durStr.replaceAll('s', ''));
+              if (durSec != null && durSec > 0) {
+                durMin = math.max(1, (durSec / 60.0).round());
+              }
+              final encoded =
+                  (r0['polyline'] as Map?)?['encodedPolyline']?.toString() ?? '';
+              if (encoded.isNotEmpty) {
+                final decoded = _decodeGooglePolyline(encoded);
+                if (decoded.length >= 2) {
+                  routePoints = decoded;
+                  routeResolved = true;
+                }
+              }
+              final legs = r0['legs'] as List<dynamic>?;
+              if (legs != null && legs.isNotEmpty) {
+                final steps = (legs.first as Map)['steps'] as List<dynamic>?;
+                if (steps != null && steps.isNotEmpty) {
+                  for (final s in steps) {
+                    if (s is! Map) continue;
+                    final nav = s['navigationInstruction'] as Map?;
+                    final text = nav?['instructions']?.toString().trim() ?? '';
+                    if (text.isEmpty) continue;
+                    final cleanInstr = text.split('\n').first.trim();
+                    final maneuver = nav?['maneuver']?.toString() ?? 'STRAIGHT';
+                    final stepMeters =
+                        ((s['distanceMeters'] as num?) ?? 100).round();
+                    final endLoc =
+                        (s['endLocation'] as Map?)?['latLng'] as Map?;
+                    final endPt = endLoc != null
+                        ? LatLng(
+                            (endLoc['latitude'] as num).toDouble(),
+                            (endLoc['longitude'] as num).toDouble(),
+                          )
+                        : destPoint;
+                    parsedSteps.add(
+                      RouteTurnStep(
+                        instruction: cleanInstr,
+                        maneuver: maneuver,
+                        distanceMeters: stepMeters,
+                        endPoint: endPt,
+                      ),
+                    );
+                  }
+                  if (parsedSteps.isNotEmpty) {
+                    instruction = parsedSteps.first.instruction;
+                  }
+                }
               }
             }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
 
+      // 2. Fallback: Free OSRM Driving Route
+      if (!routeResolved) {
+        try {
+          final osrmUri = Uri.parse(
+            'https://router.project-osrm.org/route/v1/driving/'
+            '$lng,$lat;$destLng,$destLat?overview=full&geometries=geojson&steps=true',
+          );
+          final osrmRes =
+              await http.get(osrmUri).timeout(const Duration(seconds: 8));
+          if (osrmRes.statusCode == 200) {
+            final osrmJson = jsonDecode(osrmRes.body) as Map<String, dynamic>;
+            final routes = osrmJson['routes'] as List<dynamic>?;
+            if (routes != null && routes.isNotEmpty) {
+              final r0 = routes.first as Map<String, dynamic>;
+              distKm = ((r0['distance'] as num).toDouble()) / 1000.0;
+              durMin = math.max(
+                1,
+                (((r0['duration'] as num).toDouble()) / 60.0).round(),
+              );
+
+              final coords =
+                  (r0['geometry']['coordinates'] as List<dynamic>?) ?? [];
+              if (coords.isNotEmpty) {
+                routePoints = coords
+                    .map((c) => LatLng(
+                          (c[1] as num).toDouble(),
+                          (c[0] as num).toDouble(),
+                        ))
+                    .toList();
+              }
+
+              final legs = r0['legs'] as List<dynamic>?;
+              if (legs != null && legs.isNotEmpty) {
+                final steps = legs.first['steps'] as List<dynamic>?;
+                if (steps != null && steps.isNotEmpty) {
+                  for (final rawStep in steps) {
+                    if (rawStep is! Map) continue;
+                    final road = (rawStep['name']?.toString() ?? '').trim();
+                    final maneuverObj = rawStep['maneuver'] as Map?;
+                    final modifier =
+                        (maneuverObj?['modifier']?.toString() ?? '').trim();
+                    final loc = maneuverObj?['location'] as List?;
+                    final pt = (loc != null && loc.length >= 2)
+                        ? LatLng(
+                            (loc[1] as num).toDouble(),
+                            (loc[0] as num).toDouble(),
+                          )
+                        : destPoint;
+                    final stepDist =
+                        ((rawStep['distance'] as num?) ?? 100).round();
+                    parsedSteps.add(
+                      RouteTurnStep(
+                        instruction: _formatIndonesianManeuver(modifier, road),
+                        maneuver: _mapOsrmModifierToGoogleManeuver(modifier),
+                        distanceMeters: stepDist,
+                        endPoint: pt,
+                      ),
+                    );
+                  }
+                  if (parsedSteps.length > 1) {
+                    instruction = parsedSteps[1].instruction;
+                  } else if (parsedSteps.isNotEmpty) {
+                    instruction = parsedSteps.first.instruction;
+                  }
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Pause GPS lock momentarily so the map camera can frame the full route
+      // & destination pin immediately on screen (tap Mulai or GPS to start 3D follow!).
+      isNavigating = false;
+      currentStepIndex = 0;
+      remainingKm = distKm;
+      remainingMin = durMin;
+      distanceToNextTurnMeters = parsedSteps.isNotEmpty
+          ? parsedSteps.first.distanceMeters
+          : (distKm * 1000).round();
+      autoFollowGps = false;
       activeRoute = NavigationRouteInfo(
         destinationName: shortName,
         destinationPoint: destPoint,
@@ -1115,6 +1971,7 @@ class CarPlayController extends ChangeNotifier {
         distanceKm: distKm,
         durationMin: durMin,
         nextInstruction: instruction,
+        steps: parsedSteps,
       );
 
       recentDestinations.removeWhere(
@@ -1133,6 +1990,64 @@ class CarPlayController extends ChangeNotifier {
       isSearchingRoute = false;
       notifyListeners();
     }
+  }
+
+  /// Searches a destination or nearby POI and routes directly to the top hit
+  /// (used by voice commands and direct search submit).
+  Future<void> searchAndRoute(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+
+    isSearchingRoute = true;
+    notifyListeners();
+
+    try {
+      final hits = await searchPlaces(trimmed);
+      if (hits.isEmpty) {
+        showToast('Tujuan "$trimmed" tidak ditemukan');
+        isSearchingRoute = false;
+        notifyListeners();
+        return;
+      }
+      await routeToPlace(hits.first);
+    } catch (_) {
+      showToast('Gagal memuat rute. Periksa koneksi internet.');
+      isSearchingRoute = false;
+      notifyListeners();
+    }
+  }
+
+  /// Decodes a Google Encoded Polyline string into GPS coordinates.
+  static List<LatLng> _decodeGooglePolyline(String encoded) {
+    final List<LatLng> points = [];
+    int index = 0;
+    int lat = 0;
+    int lng = 0;
+    while (index < encoded.length) {
+      int shift = 0;
+      int result = 0;
+      int b;
+      do {
+        b = encoded.codeUnitAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && index < encoded.length);
+      final dlat = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+      lat += dlat;
+
+      shift = 0;
+      result = 0;
+      do {
+        b = encoded.codeUnitAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && index < encoded.length);
+      final dlng = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+      lng += dlng;
+
+      points.add(LatLng(lat / 1e5, lng / 1e5));
+    }
+    return points;
   }
 
   String _formatIndonesianManeuver(String modifier, String road) {
@@ -1155,8 +2070,46 @@ class CarPlayController extends ChangeNotifier {
     }
   }
 
+  /// Drops a pin on any coordinate (e.g., long-press on Google Map) and routes there.
+  Future<void> routeToCoordinates(LatLng target, {String? label}) async {
+    final km = const Distance().as(LengthUnit.Kilometer, currentPosition, target);
+    await routeToPlace(
+      PlaceSearchResult(
+        name: label ??
+            'Titik Peta (${target.latitude.toStringAsFixed(4)}, ${target.longitude.toStringAsFixed(4)})',
+        subtitle: 'Dipilih dari Google Maps',
+        point: target,
+        distanceKm: km,
+      ),
+    );
+  }
+
+  String _mapOsrmModifierToGoogleManeuver(String modifier) {
+    switch (modifier) {
+      case 'left':
+        return 'TURN_LEFT';
+      case 'sharp left':
+        return 'TURN_SHARP_LEFT';
+      case 'slight left':
+        return 'TURN_SLIGHT_LEFT';
+      case 'right':
+        return 'TURN_RIGHT';
+      case 'sharp right':
+        return 'TURN_SHARP_RIGHT';
+      case 'slight right':
+        return 'TURN_SLIGHT_RIGHT';
+      case 'uturn':
+        return 'UTURN_LEFT';
+      default:
+        return 'STRAIGHT';
+    }
+  }
+
   void clearRoute() {
     activeRoute = null;
+    isNavigating = false;
+    currentStepIndex = 0;
+    _lastSpokenStepIndex = -1;
     showToast('Navigasi rute dibatalkan');
     notifyListeners();
   }

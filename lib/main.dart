@@ -372,24 +372,19 @@ class _FluidCarPlayStage extends StatelessWidget {
         return Stack(
           clipBehavior: Clip.hardEdge,
           children: [
-            // 1. PERSISTENT 3D MAPLIBRE SURFACEVIEW (automatically Offstage on
-            // non-map tabs so Media/WhatsApp/YouTube/Menu exit Android Hybrid
-            // Composition slow-path and run at pure native 60fps!).
+            // 1. FIXED-SIZE PERSISTENT 3D MAPLIBRE SURFACEVIEW (NEVER RESIZES / NEVER RELOADS!)
             Positioned.fill(
-              child: Offstage(
-                offstage: !(isDashboard || isMapsFullscreen),
-                child: RepaintBoundary(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(28),
-                    child: CarPlayMapWidget(
-                      controller: controller,
-                      isExpanded: isMapsFullscreen,
-                      isLandscape: isLandscape,
-                      stageWidth: w,
-                      stageHeight: h,
-                      dashboardVisibleWidth: visibleMapW,
-                      dashboardVisibleHeight: visibleMapH,
-                    ),
+              child: RepaintBoundary(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: CarPlayMapWidget(
+                    controller: controller,
+                    isExpanded: isMapsFullscreen,
+                    isLandscape: isLandscape,
+                    stageWidth: w,
+                    stageHeight: h,
+                    dashboardVisibleWidth: visibleMapW,
+                    dashboardVisibleHeight: visibleMapH,
                   ),
                 ),
               ),
@@ -432,9 +427,12 @@ class _FluidCarPlayStage extends StatelessWidget {
                             ],
                           ),
                         ),
-                        child: DashboardSidePane(
+                        child: _HorizontalTabSwipeArea(
                           controller: controller,
-                          isLandscape: isLandscape,
+                          child: DashboardSidePane(
+                            controller: controller,
+                            isLandscape: isLandscape,
+                          ),
                         ),
                       ),
                     ),
@@ -443,46 +441,111 @@ class _FluidCarPlayStage extends StatelessWidget {
               ),
             ),
 
-            // 3. OVERLAY LAYER: Media / Phone / Apps with silky Apple Glass Spring transition
+            // 3. OVERLAY LAYER: Media / Phone / WhatsApp / YouTube / Apps
+            // Supports horizontal swipe between adjacent menus (never interferes with Maps!)
             Positioned.fill(
               child: IgnorePointer(
                 ignoring: overlayTab == null,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 380),
-                  reverseDuration: const Duration(milliseconds: 260),
-                  switchInCurve: _morphCurve,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) {
-                    final scale = Tween<double>(begin: 0.94, end: 1.0)
-                        .animate(animation);
-                    final slide = Tween<Offset>(
-                      begin: const Offset(0, 0.035),
-                      end: Offset.zero,
-                    ).animate(animation);
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: slide,
-                        child: ScaleTransition(scale: scale, child: child),
-                      ),
-                    );
-                  },
-                  child: overlayTab == null
-                      ? const SizedBox.shrink(key: ValueKey('overlay-none'))
-                      : DecoratedBox(
-                          key: ValueKey('overlay-bg-${tab.name}'),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            color: const Color(0xF206080F),
-                          ),
-                          child: overlayTab,
+                child: _HorizontalTabSwipeArea(
+                  controller: controller,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 340),
+                    reverseDuration: const Duration(milliseconds: 240),
+                    switchInCurve: _morphCurve,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final dir = controller.tabSlideDirection;
+                      final isIncoming =
+                          child.key == ValueKey('overlay-bg-${tab.name}');
+                      final Offset beginOffset;
+                      if (dir != 0) {
+                        beginOffset = Offset(
+                          isIncoming ? dir * 0.16 : -dir * 0.12,
+                          0,
+                        );
+                      } else {
+                        beginOffset = const Offset(0, 0.035);
+                      }
+                      final scale = Tween<double>(
+                        begin: dir != 0 ? 0.98 : 0.94,
+                        end: 1.0,
+                      ).animate(animation);
+                      final slide = Tween<Offset>(
+                        begin: beginOffset,
+                        end: Offset.zero,
+                      ).animate(animation);
+                      return FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: slide,
+                          child: ScaleTransition(scale: scale, child: child),
                         ),
+                      );
+                    },
+                    child: overlayTab == null
+                        ? const SizedBox.shrink(key: ValueKey('overlay-none'))
+                        : DecoratedBox(
+                            key: ValueKey('overlay-bg-${tab.name}'),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(28),
+                              color: const Color(0xF206080F),
+                            ),
+                            child: overlayTab,
+                          ),
+                  ),
                 ),
               ),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+class _HorizontalTabSwipeArea extends StatefulWidget {
+  const _HorizontalTabSwipeArea({
+    required this.controller,
+    required this.child,
+  });
+
+  final CarPlayController controller;
+  final Widget child;
+
+  @override
+  State<_HorizontalTabSwipeArea> createState() =>
+      _HorizontalTabSwipeAreaState();
+}
+
+class _HorizontalTabSwipeAreaState extends State<_HorizontalTabSwipeArea> {
+  double _dragDx = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (_) => _dragDx = 0,
+      onHorizontalDragUpdate: (details) {
+        _dragDx += details.delta.dx;
+      },
+      onHorizontalDragCancel: () => _dragDx = 0,
+      onHorizontalDragEnd: (details) {
+        final vx = details.primaryVelocity ?? 0;
+        final dx = _dragDx;
+        _dragDx = 0;
+
+        // Require a clear horizontal swipe so vertical scrolls/taps never mis-trigger
+        bool switched = false;
+        if (vx <= -320 || dx <= -56) {
+          switched = widget.controller.swipeToAdjacentTab(toNext: true);
+        } else if (vx >= 320 || dx >= 56) {
+          switched = widget.controller.swipeToAdjacentTab(toNext: false);
+        }
+        if (switched) {
+          HapticFeedback.selectionClick();
+        }
+      },
+      child: widget.child,
     );
   }
 }

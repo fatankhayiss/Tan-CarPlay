@@ -18,7 +18,7 @@ void main() {
     // Switch to Maps
     await tester.tap(find.byIcon(CupertinoIcons.location_fill).first);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Rute'), findsOneWidget);
+    expect(find.text('Cari'), findsOneWidget);
 
     // Switch to Media (previously overflowed by 38px on 360dp height)
     await tester.tap(find.byIcon(CupertinoIcons.music_note_2).first);
@@ -27,6 +27,24 @@ void main() {
 
     // Switch to Phone
     await tester.tap(find.byIcon(CupertinoIcons.phone_fill).first);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Kontak Cepat'), findsOneWidget);
+
+    // Horizontal swipe left from Phone -> Menu (Apps)
+    await tester.fling(
+      find.text('Kontak Cepat'),
+      const Offset(-220, 0),
+      900,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Liquid Glass & Performa'), findsOneWidget);
+
+    // Horizontal swipe right from Menu -> Phone
+    await tester.fling(
+      find.text('Liquid Glass & Performa'),
+      const Offset(220, 0),
+      900,
+    );
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Kontak Cepat'), findsOneWidget);
   });

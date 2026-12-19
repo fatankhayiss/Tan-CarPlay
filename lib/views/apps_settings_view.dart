@@ -105,9 +105,12 @@ class AppsSettingsView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text('Aplikasi CarPlay', style: CarPlayText.title),
-        const SizedBox(height: 12),
+        SizedBox(height: isLandscape ? 8 : 12),
         Expanded(
-          child: _StickyRowSnapAppGrid(apps: apps),
+          child: _StickyRowSnapAppGrid(
+            apps: apps,
+            visibleRows: isLandscape ? 3 : 2,
+          ),
         ),
       ],
     );
@@ -263,27 +266,32 @@ class AppsSettingsView extends StatelessWidget {
   }
 }
 
-/// Sticky 4x2 CarPlay App Grid:
-/// - Locked / non-scrollable when total rows <= 2 (8 apps or fewer).
+/// Sticky CarPlay App Grid (4x3 in Landscape, 4x2 in Portrait):
+/// - Locked / non-scrollable when total rows <= [visibleRows] (<= 12 apps in
+///   Landscape, <= 8 apps in Portrait).
 /// - Automatically unlocks smooth 1-row-at-a-time snapping scroll when more
-///   apps are added (> 2 rows), never jumping a full page or stopping half-row!
+///   apps are added, never jumping a full page or stopping half-row!
 class _StickyRowSnapAppGrid extends StatelessWidget {
-  const _StickyRowSnapAppGrid({required this.apps});
+  const _StickyRowSnapAppGrid({
+    required this.apps,
+    this.visibleRows = 2,
+  });
 
   static const int _columns = 4;
-  static const int _visibleRows = 2;
 
   final List<_CarPlayAppEntry> apps;
+  final int visibleRows;
 
   @override
   Widget build(BuildContext context) {
     final totalRows = (apps.length / _columns).ceil();
-    final canScroll = totalRows > _visibleRows;
+    final canScroll = totalRows > visibleRows;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final rowHeight =
-            (constraints.maxHeight / _visibleRows).clamp(72.0, 150.0);
+            (constraints.maxHeight / visibleRows).clamp(64.0, 150.0);
+        final compact = rowHeight < 86.0;
 
         return ListView.builder(
           itemCount: totalRows,
@@ -306,6 +314,7 @@ class _StickyRowSnapAppGrid extends StatelessWidget {
                     label: app.label,
                     icon: app.icon,
                     colors: app.colors,
+                    compact: compact,
                     onTap: app.onTap,
                   ),
                 );
@@ -385,12 +394,14 @@ class _AppGridTile extends StatelessWidget {
     required this.icon,
     required this.colors,
     required this.onTap,
+    this.compact = false,
   });
 
   final String label;
   final IconData icon;
   final List<Color> colors;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -403,10 +414,10 @@ class _AppGridTile extends StatelessWidget {
           CarPlaySquircleIcon(
             icon: icon,
             gradientColors: colors,
-            size: 46,
-            iconSize: 22,
+            size: compact ? 42 : 46,
+            iconSize: compact ? 20 : 22,
           ),
-          const SizedBox(height: 5),
+          SizedBox(height: compact ? 3 : 5),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2),
             child: Text(
@@ -414,8 +425,8 @@ class _AppGridTile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 10.5,
+              style: TextStyle(
+                fontSize: compact ? 10 : 10.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
